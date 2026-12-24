@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any, List, Dict, Callable
 
 import os
+import posixpath
 import datetime
 import concurrent.futures
 import logging
@@ -90,22 +91,27 @@ class RemoteDataset(Dataset):
         local_file = self.client.download_file(file, path, notify=notify)
 
         # Check if file should be extracted
-        if extract and local_file.is_archive and local_file.is_simple:
+        if extract and local_file.is_archive:
+
+            # Extract next to the archive, which might be in a subfolder
+            folder = os.path.dirname(file.path)
+            extract_path = os.path.join(path, folder)
 
             # Start extraction loop
             while True:
-                files = local_file.extract(path, notify=notify)
+                files = local_file.extract(extract_path, notify=notify)
                 os.remove(local_file.fullpath)
 
                 if len(files) == 1:
-                    inner_file = LocalFile(os.path.join(path, files[0]))
+                    inner_file = LocalFile(os.path.join(extract_path, files[0]))
                     if inner_file.is_archive:
                         local_file = inner_file
                         continue
 
                 break
 
-            return {file.path: files}
+            # File rules are relative to the dataset path
+            return {file.path: [posixpath.join(folder, name) for name in files]}
 
         else:
             return file.path
